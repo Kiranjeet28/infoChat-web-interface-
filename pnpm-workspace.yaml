@@ -1,0 +1,9 @@
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - '@lovable.dev/vite-tanstack-config'
+  - '@lovable.dev/mcp-js'
+  - '@lovable.dev/ai-gateway'
+  - '@lovable.dev/email-js'
+  - '@lovable.dev/webhooks-js'
+overrides:
+  rolldown: 1.2.1
