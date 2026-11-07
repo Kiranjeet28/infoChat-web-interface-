@@ -24,7 +24,12 @@ async function answer(page: Page, body: object, status = 200, headers?: Record<s
   let count = 0;
   await page.route(`${apiBase}/api/ask`, async (route) => {
     count++;
-    await route.fulfill({ status, contentType: "application/json", headers, body: JSON.stringify(body) });
+    await route.fulfill({
+      status,
+      contentType: "application/json",
+      headers,
+      body: JSON.stringify(body),
+    });
   });
   await page.getByLabel("Your question").fill("When is the examination?");
   await page.getByRole("button", { name: "Send" }).click();
@@ -36,29 +41,65 @@ test("answered response uses one POST, safe markdown, and exact source cards", a
   const checkRequest = await answer(page, {
     status: "answered",
     answer: "**Answer**\n- See https://example.edu/notice",
-    sources: [{ notice_id: "one", title: "Exam notice", published_at: "2026-07-28", source_url: "https://example.edu/notice" }],
+    sources: [
+      {
+        notice_id: "one",
+        title: "Exam notice",
+        published_at: "2026-07-28",
+        source_url: "https://example.edu/notice",
+      },
+    ],
     sources_kind: "cited",
   });
   await expect(page.getByText("Answer", { exact: true }).last()).toBeVisible();
   await expect(page.locator("strong")).toHaveText("Answer");
   await expect(page.getByText("Exam notice")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Open official notice/ })).toHaveAttribute("target", "_blank");
-  await expect(page.getByRole("link", { name: /Open official notice/ })).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(page.getByRole("link", { name: /Open official notice/ })).toHaveAttribute(
+    "target",
+    "_blank",
+  );
+  await expect(page.getByRole("link", { name: /Open official notice/ })).toHaveAttribute(
+    "rel",
+    "noopener noreferrer",
+  );
   checkRequest();
   checkGuards();
 });
 
-test("renders related sources and all status outcomes without fallback results", async ({ page }) => {
+test("renders related sources and all status outcomes without fallback results", async ({
+  page,
+}) => {
   const checkGuards = await installGuards(page);
   const responses = [
     { status: "not_found", answer: "Nothing found." },
-    { status: "redirect", answer: "Try these.", links: [{ label: "Help", url: "https://example.edu/help" }] },
-    { status: "ai_unavailable", sources_kind: "related", sources: [{ notice_id: "r", title: "Related", published_at: "2026-07-28", source_url: "https://example.edu/r" }] },
+    {
+      status: "redirect",
+      answer: "Try these.",
+      links: [{ label: "Help", url: "https://example.edu/help" }],
+    },
+    {
+      status: "ai_unavailable",
+      sources_kind: "related",
+      sources: [
+        {
+          notice_id: "r",
+          title: "Related",
+          published_at: "2026-07-28",
+          source_url: "https://example.edu/r",
+        },
+      ],
+    },
     { status: "invalid_citation", sources_kind: "related", sources: [] },
     { status: "error", answer: "Failed." },
   ];
   let index = 0;
-  await page.route(`${apiBase}/api/ask`, async (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(responses[index++]) }));
+  await page.route(`${apiBase}/api/ask`, async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(responses[index++]),
+    }),
+  );
   for (const expected of ["Nothing found.", "Help", "Related", "Citation issue", "Failed."]) {
     await page.getByLabel("Your question").fill(`Question ${index}`);
     await page.getByRole("button", { name: "Send" }).click();
@@ -72,7 +113,12 @@ test("shows request IDs and retries 500 errors", async ({ page }) => {
   let count = 0;
   await page.route(`${apiBase}/api/ask`, async (route) => {
     count++;
-    await route.fulfill({ status: 500, contentType: "application/json", headers: { "X-Request-ID": "req-123" }, body: JSON.stringify({ status: "error", message: "Backend failed" }) });
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      headers: { "X-Request-ID": "req-123" },
+      body: JSON.stringify({ status: "error", message: "Backend failed" }),
+    });
   });
   await page.getByLabel("Your question").fill("Why?");
   await page.getByRole("button", { name: "Send" }).click();
@@ -82,12 +128,18 @@ test("shows request IDs and retries 500 errors", async ({ page }) => {
   checkGuards();
 });
 
-test("does not submit empty or double-clicked questions and escapes script text", async ({ page }) => {
+test("does not submit empty or double-clicked questions and escapes script text", async ({
+  page,
+}) => {
   const checkGuards = await installGuards(page);
   let count = 0;
   await page.route(`${apiBase}/api/ask`, async (route) => {
     count++;
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "answered", answer: "<script>alert(1)</script>" }) });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "answered", answer: "<script>alert(1)</script>" }),
+    });
   });
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByLabel("Your question").fill("<script>alert(1)</script>");
@@ -101,11 +153,17 @@ test("shows the waking-up hint for a slow response", async ({ page }) => {
   const checkGuards = await installGuards(page);
   await page.route(`${apiBase}/api/ask`, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 9_000));
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "answered", answer: "Ready." }) });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "answered", answer: "Ready." }),
+    });
   });
   await page.getByLabel("Your question").fill("Slow question");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText("The server may be waking up. This can take up to a minute.")).toBeVisible({ timeout: 10_000 });
+  await expect(
+    page.getByText("The server may be waking up. This can take up to a minute."),
+  ).toBeVisible({ timeout: 10_000 });
   checkGuards();
 });
 
@@ -127,15 +185,25 @@ test.describe("live backend", () => {
       "What is the minimum attendance percentage?",
       "When is Ritu's six-month PhD progress presentation?",
     ]) {
-      const responsePromise = page.waitForResponse((response) => response.url() === `${apiBase}/api/ask` && response.request().method() === "POST");
+      const responsePromise = page.waitForResponse(
+        (response) =>
+          response.url() === `${apiBase}/api/ask` && response.request().method() === "POST",
+      );
       await page.getByLabel("Your question").fill(question);
       await page.getByRole("button", { name: "Send" }).click();
       const response = await responsePromise;
       expect(response.status()).toBe(200);
-      console.log(JSON.stringify({ question, status: (await response.json()).status, requestId: response.headers()["x-request-id"] }));
-      await expect(page.locator("body")).toContainText(/source: CascadeIQ API|No reliable source found|Unable to answer|AI unavailable/);
+      console.log(
+        JSON.stringify({
+          question,
+          status: (await response.json()).status,
+          requestId: response.headers()["x-request-id"],
+        }),
+      );
+      await expect(page.locator("body")).toContainText(
+        /source: CascadeIQ API|No reliable source found|Unable to answer|AI unavailable/,
+      );
     }
     checkGuards();
   });
 });
-
