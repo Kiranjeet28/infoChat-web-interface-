@@ -1,65 +1,100 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { getAllNotices } from "@/lib/notices.functions";
-import { NOTICES, SUGGESTED, searchNotices, formatDate, type Notice } from "@/lib/sample-notices";
+import {
+  AskError,
+  askQuestion,
+  MAX_QUESTION_LENGTH,
+  type AskResponse,
+  type AskSource,
+} from "@/api/askClient";
+import { config } from "@/config";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "NoticeBoard Assistant — Ask about campus notices" },
-      { name: "description", content: "Ask questions about official college notices and get answers with linked sources." },
-      { property: "og:title", content: "NoticeBoard Assistant" },
-      { property: "og:description", content: "Answers from official campus notices, always with sources." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      {
+        name: "description",
+        content:
+          "Ask questions about official college notices and get answers with linked sources.",
+      },
     ],
   }),
   component: Index,
 });
 
-type Msg =
-  | { id: string; role: "user"; text: string }
-  | { id: string; role: "assistant"; status: "loading" | "done" | "none" | "error"; text?: string; sources?: Notice[]; question: string };
+type Message = {
+  id: string;
+  role: "user" | "assistant";
+  text?: string | undefined;
+  question?: string | undefined;
+  response?: AskResponse | undefined;
+  error?: AskError | undefined;
+  loading?: boolean | undefined;
+  waking?: boolean | undefined;
+};
 
 const uid = () => Math.random().toString(36).slice(2);
 
 function Index() {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const { data, isLoading } = useQuery({ queryKey: ["notices"], queryFn: () => getAllNotices(), staleTime: 5 * 60_000 });
-  const live = data?.ok && data.notices.length > 0;
-  const notices = live ? data!.notices : NOTICES;
-  const noticesRef = useRef(notices);
-  noticesRef.current = notices;
   const endRef = useRef<HTMLDivElement>(null);
-  const busy = msgs.some((m) => m.role === "assistant" && m.status === "loading");
+  const busyRef = useRef(false);
+  const busy = messages.some((message) => message.loading);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [msgs]);
+  }, [messages]);
 
-  function answer(id: string, question: string) {
-    setMsgs((m) => m.map((x) => (x.id === id ? { ...x, status: "loading" } as Msg : x)));
-    setTimeout(() => {
-      setMsgs((m) =>
-        m.map((x) => {
-          if (x.id !== id) return x;
-          const sources = searchNotices(question, noticesRef.current);
-          if (!sources.length) return { ...x, status: "none", sources: [] } as Msg;
-          return { ...x, status: "done", sources, text: sources.map((s) => s.excerpt).join(" ") } as Msg;
-        }),
+  async function answer(id: string, question: string) {
+    busyRef.current = true;
+    setMessages((items) =>
+      items.map((item) =>
+        item.id === id ? { ...item, loading: true, error: undefined, waking: false } : item,
+      ),
+    );
+    const wakeTimer = window.setTimeout(() => {
+      setMessages((items) =>
+        items.map((item) => (item.id === id ? { ...item, waking: true } : item)),
       );
-    }, 1200);
+    }, 8_000);
+
+    try {
+      const response = await askQuestion(question);
+      setMessages((items) =>
+        items.map((item) =>
+          item.id === id ? { ...item, response, loading: false, waking: false } : item,
+        ),
+      );
+    } catch (error) {
+      const askError =
+        error instanceof AskError
+          ? error
+          : new AskError("network", "The assistant is unavailable right now.");
+      setMessages((items) =>
+        items.map((item) =>
+          item.id === id ? { ...item, error: askError, loading: false, waking: false } : item,
+        ),
+      );
+    } finally {
+      window.clearTimeout(wakeTimer);
+      busyRef.current = false;
+    }
   }
 
   function send(text: string) {
-    const q = text.trim();
-    if (!q || busy) return;
-    const aid = uid();
-    setMsgs((m) => [...m, { id: uid(), role: "user", text: q }, { id: aid, role: "assistant", status: "loading", question: q }]);
+    const question = text.trim();
+    if (!question || busyRef.current || question.length > MAX_QUESTION_LENGTH) return;
+    const id = uid();
+    busyRef.current = true;
+    setMessages((items) => [
+      ...items,
+      { id: uid(), role: "user", text: question },
+      { id, role: "assistant", question, loading: true },
+    ]);
     setInput("");
-    answer(aid, q);
+    void answer(id, question);
   }
 
   return (
@@ -67,122 +102,322 @@ function Index() {
       <header className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
           <div className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center rounded-md bg-primary font-display text-sm font-bold text-primary-foreground">N</span>
+            <span className="grid h-8 w-8 place-items-center rounded-md bg-primary font-display text-sm font-bold text-primary-foreground">
+              N
+            </span>
             <span className="font-display text-lg font-semibold">NoticeBoard Assistant</span>
           </div>
+          {config.isDevelopment && (
+            <span className="rounded border border-border px-2 py-1 text-xs text-muted-foreground">
+              API: {config.apiBaseUrl}
+            </span>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-5xl flex-1 gap-6 px-4 py-6 lg:grid-cols-[1fr_280px]">
-        <section aria-label="Chat" className="flex min-h-[60vh] flex-col rounded-2xl border border-border bg-card/80 shadow-xl backdrop-blur">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 px-4 py-6">
+        <section
+          aria-label="Chat"
+          className="flex min-h-[60vh] w-full flex-col rounded-2xl border border-border bg-card/80 shadow-xl backdrop-blur"
+        >
           <div className="flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
-            {msgs.length === 0 ? (
+            {messages.length === 0 ? (
               <div className="py-6">
-                <h1 className="font-display text-3xl font-bold leading-tight sm:text-4xl">Ask anything about <span className="text-primary">official</span> campus notices.</h1>
+                <h1 className="font-display text-3xl font-bold leading-tight sm:text-4xl">
+                  Ask anything about <span className="text-primary">official</span> campus notices.
+                </h1>
                 <p className="mt-3 max-w-xl text-muted-foreground">
-                  I search the college's published notices — exams, fees, scholarships, holidays, hostel — and answer with links to the original notice so you can verify.
+                  Ask a question and the CascadeIQ API will answer with cited notices.
                 </p>
-                <p className="mt-6 text-sm font-medium">Try asking:</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {SUGGESTED.map((s) => (
-                    <button key={s} onClick={() => send(s)} className="rounded-full border border-border bg-secondary px-3 py-1.5 text-sm text-secondary-foreground transition hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
-                      {s}
-                    </button>
-                  ))}
-                </div>
               </div>
             ) : (
-              msgs.map((m) =>
-                m.role === "user" ? (
-                  <div key={m.id} className="flex justify-end">
-                    <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2 text-primary-foreground">{m.text}</p>
+              messages.map((message) =>
+                message.role === "user" ? (
+                  <div key={message.id} className="flex justify-end">
+                    <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2 text-primary-foreground">
+                      {message.text}
+                    </p>
                   </div>
                 ) : (
-                  <Assistant key={m.id} m={m} onRetry={() => answer(m.id, m.question)} />
+                  <Assistant
+                    key={message.id}
+                    message={message}
+                    onRetry={() => message.question && void answer(message.id, message.question)}
+                  />
                 ),
               )
             )}
             <div ref={endRef} />
           </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="border-t border-border p-3">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              send(input);
+            }}
+            className="border-t border-border p-3"
+          >
             <div className="flex gap-2">
-              <label htmlFor="q" className="sr-only">Your question</label>
-              <input id="q" value={input} onChange={(e) => setInput(e.target.value)} placeholder="e.g. When is the hall ticket released?" className="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 outline-none focus:border-primary focus:ring-2 focus:ring-ring/40" />
-              <button type="submit" disabled={busy || !input.trim()} className="rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50">
+              <label htmlFor="q" className="sr-only">
+                Your question
+              </label>
+              <input
+                id="q"
+                value={input}
+                maxLength={MAX_QUESTION_LENGTH}
+                onChange={(event) => setInput(event.target.value)}
+                placeholder="e.g. When is the hall ticket released?"
+                className="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 outline-none focus:border-primary focus:ring-2 focus:ring-ring/40"
+              />
+              <button
+                type="submit"
+                disabled={busy || !input.trim()}
+                className="rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+              >
                 Send
               </button>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              🔒 Privacy: don't share roll numbers, phone numbers or other personal details. Questions are not linked to you.
+              🔒 Privacy: don't share roll numbers, phone numbers or other personal details.
             </p>
           </form>
         </section>
-
-        <aside className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Latest notices</h2>
-          {notices.slice().sort((a, b) => b.published.localeCompare(a.published)).slice(0, 4).map((n) => <SourceCard key={n.id} n={n} compact />)}
-          <p className="text-xs text-muted-foreground">
-            {isLoading ? "Loading notices from InfoCascade…" : live ? `Live · ${notices.length} notices from InfoCascade. No AI model connected yet.` : "Couldn't reach InfoCascade — showing sample notices."}
-          </p>
-        </aside>
       </main>
     </div>
   );
 }
 
-function Status({ tone, children }: { tone: "info" | "ok" | "warn" | "err"; children: React.ReactNode }) {
-  const cls = { info: "bg-muted text-muted-foreground", ok: "bg-success/15 text-success", warn: "bg-warning/20 text-warning-foreground", err: "bg-destructive/10 text-destructive" }[tone];
-  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
-}
+function Assistant({ message, onRetry }: { message: Message; onRetry: () => void }) {
+  if (message.loading) {
+    return (
+      <div className="space-y-2">
+        <Status tone="info">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-primary" /> Asking CascadeIQ…
+        </Status>
+        {message.waking && (
+          <p className="text-sm text-muted-foreground">
+            The server may be waking up. This can take up to a minute.
+          </p>
+        )}
+      </div>
+    );
+  }
 
-function Assistant({ m, onRetry }: { m: Extract<Msg, { role: "assistant" }>; onRetry: () => void }) {
+  if (message.error) {
+    return (
+      <div
+        role="alert"
+        className="max-w-[95%] rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm"
+      >
+        <Status tone="err">
+          {message.error.kind === "rate_limit" ? "Too many requests" : "Couldn't reach the server"}
+        </Status>
+        <p className="mt-2">{message.error.message}</p>
+        {message.error.requestId && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Request ID: {message.error.requestId}
+          </p>
+        )}
+        <button
+          onClick={onRetry}
+          className="mt-2 rounded-md border border-border bg-background px-3 py-1 text-sm font-medium hover:border-primary"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  const response = message.response;
+  if (!response) return null;
+  const sources = response.sources ?? [];
+  const status = response.status ?? "error";
+  if (status === "redirect") {
+    return (
+      <div className="max-w-[95%] space-y-2">
+        <AnswerBox text={response.answer} />
+        <div className="flex flex-wrap gap-2">
+          {(response.links ?? []).map((link) => (
+            <SafeLink key={link.url} href={link.url} label={link.label} button />
+          ))}
+        </div>
+        <SourceTag />
+      </div>
+    );
+  }
+  if (status === "not_found") {
+    return (
+      <div className="max-w-[95%] rounded-xl border border-border bg-muted/50 p-3 text-sm">
+        <Status tone="warn">No reliable source found</Status>
+        <p className="mt-2">
+          {response.answer ?? "I couldn't find an official notice about this question."}
+        </p>
+        <SourceTag />
+      </div>
+    );
+  }
+  if (status === "ai_unavailable" || status === "invalid_citation" || status === "error") {
+    return (
+      <div className="max-w-[95%] space-y-2">
+        <div className="rounded-xl border border-border bg-muted/50 p-3 text-sm">
+          <Status tone="warn">
+            {status === "ai_unavailable"
+              ? "AI unavailable"
+              : status === "invalid_citation"
+                ? "Citation issue"
+                : "Unable to answer"}
+          </Status>
+          <AnswerBox text={response.answer ?? "The assistant could not provide an answer."} />
+        </div>
+        <SourceCards sources={sources} related />
+        <SourceTag />
+      </div>
+    );
+  }
   return (
     <div className="max-w-[95%] space-y-2">
-      {m.status === "loading" && (
-        <Status tone="info"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" /> Searching notices…</Status>
+      <AnswerBox text={response.answer} />
+      <SourceCards sources={sources} related={response.sources_kind === "related"} />
+      <SourceTag />
+    </div>
+  );
+}
+
+function AnswerBox({ text }: { text?: string | undefined }) {
+  return (
+    <div className="rounded-2xl rounded-bl-sm border border-border bg-background p-4">
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Answer
+      </p>
+      <SafeMarkdown text={text ?? "No answer was returned."} />
+    </div>
+  );
+}
+
+function SourceCards({ sources, related }: { sources: AskSource[]; related?: boolean }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {related ? "Related notices" : "Sources"}
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {sources.map((source) => (
+          <SourceCard key={source.notice_id} source={source} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SourceCard({ source }: { source: AskSource }) {
+  const date = source.published_at
+    ? new Date(source.published_at).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "";
+  return (
+    <article className="rounded-lg border border-t-2 border-border border-t-primary bg-card p-3">
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>Notice</span>
+        <time dateTime={source.published_at}>{date}</time>
+      </div>
+      <h3 className="mt-1.5 text-sm font-semibold leading-snug">{source.title}</h3>
+      {isHttps(source.source_url) ? (
+        <SafeLink href={source.source_url} label="Open official notice ↗" />
+      ) : (
+        <p className="mt-2 text-xs text-muted-foreground">Official link unavailable</p>
       )}
-      {m.status === "error" && (
-        <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">
-          <Status tone="err">Couldn't reach the server</Status>
-          <p className="mt-2">The assistant is unavailable right now. You can retry, or browse the latest notices on the right.</p>
-          <button onClick={onRetry} className="mt-2 rounded-md border border-border bg-background px-3 py-1 text-sm font-medium hover:border-primary">Retry</button>
-        </div>
-      )}
-      {m.status === "none" && (
-        <div className="rounded-xl border border-border bg-muted/50 p-3 text-sm">
-          <Status tone="warn">No reliable source found</Status>
-          <p className="mt-2">I couldn't find an official notice about this. Try different words, or check with the academic office.</p>
-        </div>
-      )}
-      {m.status === "done" && m.sources && (
-        <>
-          <div className="rounded-2xl rounded-bl-sm border border-border bg-background p-4">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Answer</p>
-            <p className="leading-relaxed">{m.text}</p>
+    </article>
+  );
+}
+
+function SafeMarkdown({ text }: { text: string }) {
+  return (
+    <div className="space-y-1 leading-relaxed">
+      {text.split(/\r?\n/).map((line, index) =>
+        line.startsWith("- ") ? (
+          <div key={index} className="flex gap-2">
+            <span>•</span>
+            <span>{renderInline(line.slice(2))}</span>
           </div>
-          <Status tone="ok">✓ Answer based on {m.sources.length} source{m.sources.length > 1 ? "s" : ""}</Status>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {m.sources.map((s) => <SourceCard key={s.id} n={s} />)}
-          </div>
-        </>
+        ) : (
+          <p key={index}>{renderInline(line)}</p>
+        ),
       )}
     </div>
   );
 }
 
-function SourceCard({ n, compact }: { n: Notice; compact?: boolean }) {
+function renderInline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|https:\/\/[^\s)]+)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**"))
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (isHttps(part))
+      return (
+        <a
+          key={index}
+          href={part.replace(/[.,!?]+$/, "")}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary underline"
+        >
+          {part}
+        </a>
+      );
+    return <span key={index}>{part}</span>;
+  });
+}
+
+function isHttps(url: string) {
+  return url.startsWith("https://");
+}
+
+function SafeLink({ href, label, button }: { href: string; label: string; button?: boolean }) {
+  if (!isHttps(href)) return <span className="text-sm text-muted-foreground">{label}</span>;
   return (
-    <article className="rounded-lg border border-t-2 border-border border-t-primary bg-card p-3">
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="rounded bg-accent px-1.5 py-0.5 font-medium text-accent-foreground">{n.category}</span>
-        <time dateTime={n.published}>{formatDate(n.published)}</time>
-      </div>
-      <h3 className="mt-1.5 text-sm font-semibold leading-snug">{n.title}</h3>
-      {!compact && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{n.excerpt}</p>}
-      <a href={n.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-medium text-primary underline-offset-2 hover:underline">
-        Open official notice ↗
-      </a>
-    </article>
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={
+        button
+          ? "rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium hover:border-primary"
+          : "mt-2 inline-block text-sm font-medium text-primary underline-offset-2 hover:underline"
+      }
+    >
+      {label}
+    </a>
+  );
+}
+
+function SourceTag() {
+  return (
+    <p className="text-xs text-muted-foreground">
+      source: {config.useMock ? "mock" : "CascadeIQ API"}
+    </p>
+  );
+}
+
+function Status({
+  tone,
+  children,
+}: {
+  tone: "info" | "ok" | "warn" | "err";
+  children: React.ReactNode;
+}) {
+  const cls = {
+    info: "bg-muted text-muted-foreground",
+    ok: "bg-success/15 text-success",
+    warn: "bg-warning/20 text-warning-foreground",
+    err: "bg-destructive/10 text-destructive",
+  }[tone];
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}
+    >
+      {children}
+    </span>
   );
 }
