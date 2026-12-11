@@ -128,7 +128,7 @@ function Index() {
           className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/70 shadow-xl backdrop-blur"
         >
           <div
-            className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8 sm:py-8"
+            className="chat-scrollbar min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8 sm:py-8"
             aria-live="polite"
           >
             {messages.length === 0 ? (
