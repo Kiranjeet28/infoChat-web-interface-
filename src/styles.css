@@ -55,8 +55,8 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --font-display: "Lexend", sans-serif;
-  --font-sans: "Lexend", sans-serif;
+  --font-display: "DM Sans", sans-serif;
+  --font-sans: "DM Sans", sans-serif;
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
@@ -109,26 +109,25 @@
   --success: oklch(0.72 0.12 190);
   --warning: oklch(0.8 0.14 80);
   --warning-foreground: oklch(0.86 0.11 80);
-  --background: oklch(0.16 0.025 235);
-  --foreground: oklch(0.96 0.01 220);
-  --card: oklch(0.2 0.028 235);
-  --card-foreground: oklch(0.96 0.01 220);
-  --popover: oklch(0.2 0.028 235);
-  --popover-foreground: oklch(0.96 0.01 220);
-  --primary: oklch(0.7 0.11 200);
-  --primary-foreground: oklch(0.16 0.025 235);
-  --secondary: oklch(0.25 0.03 235);
-  --secondary-foreground: oklch(0.92 0.01 220);
-  --muted: oklch(0.25 0.03 235);
-  --muted-foreground: oklch(0.7 0.025 225);
-  --accent: oklch(0.3 0.05 210);
-  --accent-foreground: oklch(0.9 0.05 200);
+  --background: oklch(0.16 0.03 250);
+  --foreground: oklch(0.98 0.005 240);
+  --card: oklch(0.21 0.035 250);
+  --card-foreground: oklch(0.98 0.005 240);
+  --popover: oklch(0.21 0.035 250);
+  --popover-foreground: oklch(0.98 0.005 240);
+  --primary: oklch(0.78 0.08 195);
+  --primary-foreground: oklch(0.18 0.04 250);
+  --secondary: oklch(0.42 0.09 240);
+  --secondary-foreground: oklch(0.98 0.005 240);
+  --muted: oklch(0.26 0.035 250);
+  --muted-foreground: oklch(0.72 0.02 240);
+  --accent: oklch(0.62 0.09 210);
+  --accent-foreground: oklch(0.99 0.005 200);
   --destructive: oklch(0.68 0.19 22);
   --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.32 0.03 235);
-  --input: oklch(0.32 0.03 235);
-  --ring: oklch(0.7 0.11 200);
-  --grid-line: oklch(1 0 0 / 4%);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.62 0.09 210);
 }
 
 @layer base {
@@ -140,12 +139,4 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
   }
-}
-
-@utility bg-grid {
-  background-image:
-    linear-gradient(var(--grid-line, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line, transparent) 1px, transparent 1px),
-    radial-gradient(60% 50% at 90% 0%, color-mix(in oklab, var(--primary) 18%, transparent), transparent);
-  background-size: 48px 48px, 48px 48px, 100% 100%;
 }
