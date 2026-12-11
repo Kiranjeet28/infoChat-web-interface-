@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { ArrowUp, LockKeyhole, MessageSquareText } from "lucide-react";
 import {
   AskError,
   askQuestion,
@@ -98,35 +99,47 @@ function Index() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-background bg-grid text-foreground">
-      <header className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background bg-grid text-foreground">
+      <header className="z-10 shrink-0 border-b border-border/80 bg-background/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
           <div className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center rounded-md bg-primary font-display text-sm font-bold text-primary-foreground">
-              N
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+              <MessageSquareText
+                aria-hidden="true"
+                className="h-[18px] w-[18px]"
+                strokeWidth={2.2}
+              />
             </span>
-            <span className="font-display text-lg font-semibold">NoticeBoard Assistant</span>
+            <span className="font-display text-base font-semibold tracking-tight sm:text-lg">
+              NoticeBoard Assistant
+            </span>
           </div>
           {config.isDevelopment && (
-            <span className="rounded border border-border px-2 py-1 text-xs text-muted-foreground">
+            <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
               API: {config.apiBaseUrl}
             </span>
           )}
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 px-4 py-6">
+      <main className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 px-3 pb-32 pt-3 sm:px-4 sm:pt-5">
         <section
           aria-label="Chat"
-          className="flex min-h-[60vh] w-full flex-col rounded-2xl border border-border bg-card/80 shadow-xl backdrop-blur"
+          className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/70 shadow-xl backdrop-blur"
         >
-          <div className="flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
+          <div
+            className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8 sm:py-8"
+            aria-live="polite"
+          >
             {messages.length === 0 ? (
-              <div className="py-6">
-                <h1 className="font-display text-3xl font-bold leading-tight sm:text-4xl">
+              <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center py-8">
+                <div className="mb-5 grid h-11 w-11 place-items-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
+                  <MessageSquareText aria-hidden="true" className="h-5 w-5" />
+                </div>
+                <h1 className="max-w-2xl font-display text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
                   Ask anything about <span className="text-primary">official</span> campus notices.
                 </h1>
-                <p className="mt-3 max-w-xl text-muted-foreground">
+                <p className="mt-4 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">
                   Ask a question and the CascadeIQ API will answer with cited notices.
                 </p>
               </div>
@@ -134,55 +147,67 @@ function Index() {
               messages.map((message) =>
                 message.role === "user" ? (
                   <div key={message.id} className="flex justify-end">
-                    <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2 text-primary-foreground">
+                    <p className="max-w-[90%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-primary px-4 py-3 text-sm leading-6 text-primary-foreground shadow-sm sm:max-w-[80%] sm:px-5">
                       {message.text}
                     </p>
                   </div>
                 ) : (
-                  <Assistant
-                    key={message.id}
-                    message={message}
-                    onRetry={() => message.question && void answer(message.id, message.question)}
-                  />
+                  <div key={message.id} className="flex items-start gap-3">
+                    <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+                      <MessageSquareText aria-hidden="true" className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <Assistant
+                        message={message}
+                        onRetry={() =>
+                          message.question && void answer(message.id, message.question)
+                        }
+                      />
+                    </div>
+                  </div>
                 ),
               )
             )}
             <div ref={endRef} />
           </div>
-
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              send(input);
-            }}
-            className="border-t border-border p-3"
-          >
-            <div className="flex gap-2">
-              <label htmlFor="q" className="sr-only">
-                Your question
-              </label>
-              <input
-                id="q"
-                value={input}
-                maxLength={MAX_QUESTION_LENGTH}
-                onChange={(event) => setInput(event.target.value)}
-                placeholder="e.g. When is the hall ticket released?"
-                className="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 outline-none focus:border-primary focus:ring-2 focus:ring-ring/40"
-              />
-              <button
-                type="submit"
-                disabled={busy || !input.trim()}
-                className="rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
-              >
-                Send
-              </button>
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              🔒 Privacy: don't share roll numbers, phone numbers or other personal details.
-            </p>
-          </form>
         </section>
       </main>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          send(input);
+        }}
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-border/70 bg-background/90 shadow-[0_-12px_36px_-20px_var(--foreground)] backdrop-blur-xl"
+      >
+        <div className="mx-auto max-w-4xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-4 sm:pt-4">
+          <div className="flex items-center gap-2 rounded-2xl border border-input bg-card p-2 shadow-lg transition focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/30 sm:gap-3 sm:p-2.5">
+            <label htmlFor="q" className="sr-only">
+              Your question
+            </label>
+            <input
+              id="q"
+              value={input}
+              maxLength={MAX_QUESTION_LENGTH}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="e.g. When is the hall ticket released?"
+              className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm leading-6 outline-none placeholder:text-muted-foreground/80 focus-visible:ring-0 sm:px-3"
+            />
+            <button
+              type="submit"
+              aria-label="Send"
+              title="Send"
+              disabled={busy || !input.trim()}
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-45 sm:h-11 sm:w-11"
+            >
+              <ArrowUp aria-hidden="true" className="h-5 w-5" strokeWidth={2.5} />
+            </button>
+          </div>
+          <p className="mt-2 flex items-center justify-center gap-1.5 px-1 text-center text-[11px] leading-4 text-muted-foreground sm:text-xs">
+            <LockKeyhole aria-hidden="true" className="h-3 w-3 shrink-0" />
+            Privacy: don't share roll numbers, phone numbers or other personal details.
+          </p>
+        </div>
+      </form>
     </div>
   );
 }
@@ -207,7 +232,7 @@ function Assistant({ message, onRetry }: { message: Message; onRetry: () => void
     return (
       <div
         role="alert"
-        className="max-w-[95%] rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm"
+        className="max-w-3xl rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm leading-6"
       >
         <Status tone="err">
           {message.error.kind === "rate_limit" ? "Too many requests" : "Couldn't reach the server"}
@@ -220,7 +245,7 @@ function Assistant({ message, onRetry }: { message: Message; onRetry: () => void
         )}
         <button
           onClick={onRetry}
-          className="mt-2 rounded-md border border-border bg-background px-3 py-1 text-sm font-medium hover:border-primary"
+          className="mt-3 rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-medium transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Retry
         </button>
@@ -234,7 +259,7 @@ function Assistant({ message, onRetry }: { message: Message; onRetry: () => void
   const status = response.status ?? "error";
   if (status === "redirect") {
     return (
-      <div className="max-w-[95%] space-y-2">
+      <div className="max-w-3xl space-y-3">
         <AnswerBox text={response.answer} />
         <div className="flex flex-wrap gap-2">
           {(response.links ?? []).map((link) => (
@@ -247,7 +272,7 @@ function Assistant({ message, onRetry }: { message: Message; onRetry: () => void
   }
   if (status === "not_found") {
     return (
-      <div className="max-w-[95%] rounded-xl border border-border bg-muted/50 p-3 text-sm">
+      <div className="max-w-3xl rounded-2xl border border-border bg-muted/50 p-4 text-sm leading-6">
         <Status tone="warn">No reliable source found</Status>
         <p className="mt-2">
           {response.answer ?? "I couldn't find an official notice about this question."}
@@ -258,8 +283,8 @@ function Assistant({ message, onRetry }: { message: Message; onRetry: () => void
   }
   if (status === "ai_unavailable" || status === "invalid_citation" || status === "error") {
     return (
-      <div className="max-w-[95%] space-y-2">
-        <div className="rounded-xl border border-border bg-muted/50 p-3 text-sm">
+      <div className="max-w-3xl space-y-3">
+        <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm leading-6">
           <Status tone="warn">
             {status === "ai_unavailable"
               ? "AI unavailable"
@@ -275,7 +300,7 @@ function Assistant({ message, onRetry }: { message: Message; onRetry: () => void
     );
   }
   return (
-    <div className="max-w-[95%] space-y-2">
+    <div className="max-w-3xl space-y-3">
       <AnswerBox text={response.answer} />
       <SourceCards sources={sources} related={response.sources_kind === "related"} />
       <SourceTag />
@@ -285,8 +310,8 @@ function Assistant({ message, onRetry }: { message: Message; onRetry: () => void
 
 function AnswerBox({ text }: { text?: string | undefined }) {
   return (
-    <div className="rounded-2xl rounded-bl-sm border border-border bg-background p-4">
-      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="rounded-2xl border border-border/80 bg-background/80 p-4 sm:p-5">
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
         Answer
       </p>
       <SafeMarkdown text={text ?? "No answer was returned."} />
@@ -296,8 +321,8 @@ function AnswerBox({ text }: { text?: string | undefined }) {
 
 function SourceCards({ sources, related }: { sources: AskSource[]; related?: boolean }) {
   return (
-    <div className="space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="space-y-3">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
         {related ? "Related notices" : "Sources"}
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -318,7 +343,7 @@ function SourceCard({ source }: { source: AskSource }) {
       })
     : "";
   return (
-    <article className="rounded-lg border border-t-2 border-border border-t-primary bg-card p-3">
+    <article className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/50">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>Notice</span>
         <time dateTime={source.published_at}>{date}</time>
@@ -354,18 +379,25 @@ function renderInline(text: string) {
   return text.split(/(\*\*[^*]+\*\*|https:\/\/[^\s)]+)/g).map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**"))
       return <strong key={index}>{part.slice(2, -2)}</strong>;
-    if (isHttps(part))
+    if (isHttps(part)) {
+      const href = part.replace(/[.,!?]+$/, "");
+      const trailingPunctuation = part.slice(href.length);
       return (
-        <a
-          key={index}
-          href={part.replace(/[.,!?]+$/, "")}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-primary underline"
-        >
-          {part}
-        </a>
+        <span key={index}>
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={href}
+            aria-label={`Open link: ${href}`}
+            className="inline-flex max-w-full items-center text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
+          >
+            Open link ↗
+          </a>
+          {trailingPunctuation}
+        </span>
       );
+    }
     return <span key={index}>{part}</span>;
   });
 }
@@ -383,8 +415,8 @@ function SafeLink({ href, label, button }: { href: string; label: string; button
       rel="noopener noreferrer"
       className={
         button
-          ? "rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium hover:border-primary"
-          : "mt-2 inline-block text-sm font-medium text-primary underline-offset-2 hover:underline"
+          ? "rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-medium transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          : "mt-2 inline-block text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       }
     >
       {label}
